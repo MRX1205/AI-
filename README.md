@@ -1,17 +1,17 @@
-# 热点监控 Web（Web 优先版）
+# 热点监控 Web（X 高价值版）
 
-多源热点监控系统：采集 Twitter(X) + 网页 RSS，使用 DeepSeek 做相关性/真实性风险/热度评分，并触发 Webhook 与邮件通知。
+仅监控 X(Twitter) 的高价值信息：按账号分层（L1官方 > L2相关 > L3大V）抓取，过滤低点赞低价值内容，使用 DeepSeek 输出中文分析结果，并触发 Webhook/邮件通知。
 
 ## 已实现能力
 
 1. 响应式 Web 页面（浅蓝-白渐变独特风格）
-2. 监控规则管理（关键词/主题）
-3. 多源采集：
-   - TwitterAPI.io：`/twitter/tweet/advanced_search`
-   - 网页公开源：Google News RSS + ArXiv RSS
-4. DeepSeek 热点识别（`deepseek-v4-flash`）
-5. 告警通知：Webhook + SMTP 邮件
-6. 60 分钟调度 Worker（可配置）
+2. 监控规则管理（主题 + 账号分层）
+3. X-only 采集（TwitterAPI.io）：
+   - `GET /twitter/user/last_tweets?userName=...`
+4. 价值过滤：按层级点赞阈值与噪声规则过滤
+5. DeepSeek 中文分析（标题/摘要/价值说明/风险提示）
+6. 告警通知：Webhook + SMTP 邮件
+7. 60 分钟调度 Worker（可配置）
 
 ## 环境变量
 
@@ -53,9 +53,10 @@ npm run worker
 ## HTTP API（MVP）
 
 1. `GET/POST/DELETE /api/watch-keywords`
-2. `GET /api/hot-items`
-3. `GET /api/alerts`
-4. `POST /api/monitor/run`（手动触发一次采集）
+2. `GET/POST/DELETE /api/x-watch-accounts`
+3. `GET /api/hot-items`
+4. `GET /api/alerts`
+5. `POST /api/monitor/run`（手动触发一次采集）
 
 ## 数据存储
 

@@ -1,10 +1,10 @@
-import { collectFromRss } from "@/lib/collectors/rss";
-import { collectFromTwitter } from "@/lib/collectors/twitter";
+import { collectFromTieredAccounts } from "@/lib/collectors/twitter";
 import {
   createAlert,
   createMonitorRun,
   finishMonitorRun,
   insertNotificationLog,
+  listEnabledWatchAccounts,
   listEnabledWatchKeywords,
   upsertHotItem,
   upsertSourceItem,
@@ -16,9 +16,11 @@ import type { DeepSeekAssessment, RunSummary } from "@/lib/types";
 function shouldTriggerAlert(assessment: DeepSeekAssessment): boolean {
   return (
     assessment.verdict === "hot" &&
-    assessment.hotScore >= 70 &&
-    assessment.relevanceScore >= 0.6 &&
-    assessment.authenticityRisk <= 0.6
+    assessment.hotScore >= 72 &&
+    assessment.valueScore >= 68 &&
+    assessment.relevanceScore >= 0.62 &&
+    assessment.authenticityRisk <= 0.55 &&
+    assessment.confidence >= 0.58
   );
 }
 
@@ -46,18 +48,17 @@ export async function runMonitoringCycle(): Promise<RunSummary> {
   try {
     const watches = listEnabledWatchKeywords();
     for (const watch of watches) {
-      const fetchResults = await Promise.allSettled([
-        collectFromTwitter(watch.term),
-        collectFromRss(watch.term),
-      ]);
+      const accounts = listEnabledWatchAccounts(watch.term);
+      if (accounts.length === 0) {
+        continue;
+      }
 
-      const candidates = [];
-      for (const result of fetchResults) {
-        if (result.status === "fulfilled") {
-          candidates.push(...result.value);
-          continue;
-        }
-        summary.errors.push(toErrorMessage(`[${watch.term}] 采集失败`, result.reason));
+      let candidates = [];
+      try {
+        candidates = await collectFromTieredAccounts(watch.term, accounts);
+      } catch (error) {
+        summary.errors.push(toErrorMessage(`[${watch.term}] X采集失败`, error));
+        continue;
       }
 
       summary.collected += candidates.length;
@@ -92,11 +93,12 @@ export async function runMonitoringCycle(): Promise<RunSummary> {
         const notifications = await sendAlertNotifications({
           alertId,
           queryTerm: watch.term,
-          title: candidate.title,
-          summary: candidate.summary,
+          title: assessment.titleZh || candidate.title,
+          summary: assessment.summaryZh || candidate.summary,
           source: candidate.source,
           url: candidate.url,
           hotScore: assessment.hotScore,
+          valueScore: assessment.valueScore,
           reason: assessment.reason,
         });
 

@@ -39,7 +39,8 @@ export default function DashboardPage() {
           <div>
             <h1 className="text-2xl font-bold text-sky-950 md:text-3xl">热点监控仪表盘</h1>
             <p className="mt-2 text-sm text-sky-900/80">
-              DeepSeek 模型：<strong>{appConfig.deepseekModel}</strong> · 调度周期：
+              模式：<strong>X-only 高价值监控</strong> · DeepSeek：
+              <strong> {appConfig.deepseekModel}</strong> · 调度周期：
               <strong> {appConfig.monitorIntervalMinutes} 分钟</strong>
             </p>
           </div>
@@ -53,7 +54,7 @@ export default function DashboardPage() {
           </form>
         </div>
 
-        <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
           <div className="rounded-2xl bg-white/80 p-4">
             <p className="text-xs text-sky-900/70">启用关键词</p>
             <p className="mt-2 text-2xl font-bold text-sky-950">{stats.enabledKeywords}</p>
@@ -65,6 +66,10 @@ export default function DashboardPage() {
           <div className="rounded-2xl bg-white/80 p-4">
             <p className="text-xs text-sky-900/70">累计热点</p>
             <p className="mt-2 text-2xl font-bold text-sky-950">{stats.totalHotItems}</p>
+          </div>
+          <div className="rounded-2xl bg-white/80 p-4">
+            <p className="text-xs text-sky-900/70">监控账号</p>
+            <p className="mt-2 text-2xl font-bold text-sky-950">{stats.watchedAccounts}</p>
           </div>
           <div className="rounded-2xl bg-white/80 p-4">
             <p className="text-xs text-sky-900/70">24h 告警</p>
@@ -105,7 +110,8 @@ export default function DashboardPage() {
               <li key={alert.id} className="rounded-xl bg-white/80 p-3 text-sm">
                 <p className="font-medium text-sky-950">{alert.title}</p>
                 <p className="mt-1 text-xs text-sky-900/70">
-                  {alert.queryTerm} · {alert.source} · 热度 {alert.hotScore.toFixed(1)}
+                  {alert.queryTerm} · @{alert.accountUserName} · 价值{" "}
+                  {alert.valueScore.toFixed(1)}
                 </p>
               </li>
             ))}
@@ -130,11 +136,14 @@ export default function DashboardPage() {
               rel="noopener noreferrer"
               className="block rounded-xl bg-white/80 p-4 transition hover:bg-white"
             >
-              <p className="font-medium text-sky-950">{item.title}</p>
+              <p className="font-medium text-sky-950">{item.titleZh || item.title}</p>
               <p className="mt-1 text-xs text-sky-900/70">
-                {item.queryTerm} · {item.source} · 热度 {item.hotScore.toFixed(1)}
+                {item.queryTerm} · @{item.accountUserName} · {item.accountTier} · 价值{" "}
+                {item.valueScore.toFixed(1)}
               </p>
-              <p className="mt-2 line-clamp-2 text-sm text-sky-900/80">{item.summary}</p>
+              <p className="mt-2 line-clamp-2 text-sm text-sky-900/80">
+                {item.summaryZh || item.summary}
+              </p>
             </a>
           ))}
         </div>

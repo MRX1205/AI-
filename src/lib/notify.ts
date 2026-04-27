@@ -55,11 +55,12 @@ async function sendEmailNotification(
   const info = await transporter.sendMail({
     from,
     to,
-    subject: `热点告警 | ${payload.queryTerm} | ${payload.hotScore.toFixed(1)}`,
+    subject: `X高价值告警 | ${payload.queryTerm} | 价值 ${payload.valueScore.toFixed(1)}`,
     text: [
       `主题: ${payload.queryTerm}`,
       `标题: ${payload.title}`,
       `来源: ${payload.source}`,
+      `价值分: ${payload.valueScore.toFixed(1)}`,
       `热度分: ${payload.hotScore.toFixed(1)}`,
       `原因: ${payload.reason}`,
       `链接: ${payload.url}`,
@@ -69,6 +70,7 @@ async function sendEmailNotification(
       <p><strong>主题:</strong> ${payload.queryTerm}</p>
       <p><strong>标题:</strong> ${payload.title}</p>
       <p><strong>来源:</strong> ${payload.source}</p>
+      <p><strong>价值分:</strong> ${payload.valueScore.toFixed(1)}</p>
       <p><strong>热度分:</strong> ${payload.hotScore.toFixed(1)}</p>
       <p><strong>判定原因:</strong> ${payload.reason}</p>
       <p><a href="${payload.url}" target="_blank" rel="noopener noreferrer">查看原文</a></p>

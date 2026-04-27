@@ -8,15 +8,21 @@ function verdictStyle(verdict: string): string {
   return "bg-amber-100 text-amber-700";
 }
 
+function tierStyle(tier: string): string {
+  if (tier === "L1") return "bg-emerald-100 text-emerald-700";
+  if (tier === "L2") return "bg-sky-100 text-sky-700";
+  return "bg-violet-100 text-violet-700";
+}
+
 export default function HotListPage() {
   const items = listHotItems(120);
 
   return (
     <div className="space-y-6">
       <section className="glass-card rounded-3xl p-6">
-        <h1 className="text-2xl font-bold text-sky-950">热点列表</h1>
+        <h1 className="text-2xl font-bold text-sky-950">X 高价值热点</h1>
         <p className="mt-2 text-sm text-sky-900/80">
-          综合 Twitter + 网页来源，按 DeepSeek 热度评分排序展示。
+          仅保留通过账号分层与点赞阈值过滤的 X 信息，默认展示中文分析结果。
         </p>
       </section>
 
@@ -36,22 +42,36 @@ export default function HotListPage() {
                   rel="noopener noreferrer"
                   className="text-lg font-semibold text-sky-950 hover:text-sky-700"
                 >
-                  {item.title}
+                  {item.titleZh || item.title}
                 </a>
-                <p className="mt-2 text-sm text-sky-900/80">{item.summary}</p>
+                <p className="mt-2 text-sm text-sky-900/80">
+                  {item.summaryZh || item.summary}
+                </p>
+                <p className="mt-2 text-xs text-sky-700">
+                  为什么重要：{item.whyImportantZh || item.reason}
+                </p>
               </div>
-              <span className={`rounded-full px-2 py-1 text-xs font-semibold ${verdictStyle(item.verdict)}`}>
-                {item.verdict}
-              </span>
+              <div className="flex gap-2">
+                <span className={`rounded-full px-2 py-1 text-xs font-semibold ${tierStyle(item.accountTier)}`}>
+                  {item.accountTier}
+                </span>
+                <span className={`rounded-full px-2 py-1 text-xs font-semibold ${verdictStyle(item.verdict)}`}>
+                  {item.verdict}
+                </span>
+              </div>
             </div>
             <div className="mt-3 flex flex-wrap gap-3 text-xs text-sky-900/75">
               <span>主题：{item.queryTerm}</span>
-              <span>来源：{item.source}</span>
+              <span>账号：@{item.accountUserName}</span>
+              <span>点赞：{item.likeCount}</span>
+              <span>转发：{item.retweetCount}</span>
+              <span>评论：{item.replyCount}</span>
+              <span>价值分：{item.valueScore.toFixed(1)}</span>
               <span>热度：{item.hotScore.toFixed(1)}</span>
-              <span>相关性：{item.relevanceScore.toFixed(2)}</span>
-              <span>真实性风险：{item.authenticityRisk.toFixed(2)}</span>
+              <span>可信度：{(item.confidence * 100).toFixed(0)}%</span>
+              <span>信号：{item.signalType}</span>
             </div>
-            <p className="mt-2 text-xs text-sky-700">AI 解释：{item.reason}</p>
+            <p className="mt-2 text-xs text-sky-700">风险提示：{item.riskNoteZh}</p>
           </article>
         ))}
       </section>
