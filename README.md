@@ -1,36 +1,62 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# 热点监控 Web（Web 优先版）
 
-## Getting Started
+多源热点监控系统：采集 Twitter(X) + 网页 RSS，使用 DeepSeek 做相关性/真实性风险/热度评分，并触发 Webhook 与邮件通知。
 
-First, run the development server:
+## 已实现能力
+
+1. 响应式 Web 页面（浅蓝-白渐变独特风格）
+2. 监控规则管理（关键词/主题）
+3. 多源采集：
+   - TwitterAPI.io：`/twitter/tweet/advanced_search`
+   - 网页公开源：Google News RSS + ArXiv RSS
+4. DeepSeek 热点识别（`deepseek-v4-flash`）
+5. 告警通知：Webhook + SMTP 邮件
+6. 60 分钟调度 Worker（可配置）
+
+## 环境变量
+
+复制并填写：
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp .env.example .env.local
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+必须配置：
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. `DEEPSEEK_API_KEY`
+2. `TWITTERAPI_IO_KEY`
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+通知配置：
 
-## Learn More
+1. `ALERT_WEBHOOK_URL`
+2. SMTP: `SMTP_HOST/SMTP_PORT/SMTP_USER/SMTP_PASS/SMTP_FROM/SMTP_TO`
 
-To learn more about Next.js, take a look at the following resources:
+## 运行方式
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+### 1) 启动 Web
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+npm install
+npm run dev
+```
 
-## Deploy on Vercel
+打开 `http://localhost:3000`
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+### 2) 启动定时监控 Worker
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+npm run worker
+```
+
+默认按 `MONITOR_INTERVAL_MINUTES=60` 执行（启动时会先立即执行一次）。
+
+## HTTP API（MVP）
+
+1. `GET/POST/DELETE /api/watch-keywords`
+2. `GET /api/hot-items`
+3. `GET /api/alerts`
+4. `POST /api/monitor/run`（手动触发一次采集）
+
+## 数据存储
+
+SQLite 文件位于 `./data/hot-monitor.db`（已在 `.gitignore` 忽略）。
