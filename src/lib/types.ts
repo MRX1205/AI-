@@ -1,5 +1,7 @@
 export type WatchType = "keyword" | "topic";
 export type AccountTier = "L1" | "L2" | "L3";
+export type HotSortBy = "rank" | "latest" | "official" | "discussion" | "confidence";
+export type SignalType = "发布" | "更新" | "观点" | "传闻";
 
 export interface WatchKeyword {
   id: number;
@@ -46,10 +48,19 @@ export interface DeepSeekAssessment {
   reason: string;
   titleZh: string;
   summaryZh: string;
+  originalTextZh: string;
   whyImportantZh: string;
-  signalType: "发布" | "更新" | "观点" | "传闻";
+  signalType: SignalType;
   confidence: number;
   riskNoteZh: string;
+}
+
+export interface RankMetrics {
+  rankScore: number;
+  freshnessScore: number;
+  engagementQualityScore: number;
+  dedupGroupId: string;
+  isDeduped: boolean;
 }
 
 export interface StoredHotItem {
@@ -59,10 +70,16 @@ export interface StoredHotItem {
   summary: string;
   titleZh: string;
   summaryZh: string;
+  originalTextZh: string;
   whyImportantZh: string;
   signalType: string;
   confidence: number;
   riskNoteZh: string;
+  rankScore: number;
+  freshnessScore: number;
+  engagementQualityScore: number;
+  dedupGroupId: string;
+  isDeduped: boolean;
   url: string;
   source: string;
   publishedAt: string;
@@ -80,6 +97,28 @@ export interface StoredHotItem {
   reason: string;
   isAlert: boolean;
   createdAt: string;
+}
+
+export interface HotItemsQuery {
+  limit?: number;
+  cursor?: string;
+  offset?: number;
+  sortBy?: HotSortBy;
+  tier?: AccountTier | "all";
+  signalType?: SignalType | "all";
+  minValueScore?: number;
+  minConfidence?: number;
+  queryTerm?: string;
+  excludeRumor?: boolean;
+  timeWindowHours?: number;
+  accountCap?: number;
+}
+
+export interface HotItemsPage {
+  items: StoredHotItem[];
+  hasMore: boolean;
+  nextCursor: string | null;
+  total: number;
 }
 
 export interface StoredAlert {

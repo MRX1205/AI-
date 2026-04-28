@@ -7,7 +7,12 @@ import type {
   AccountTier,
   DashboardStats,
   DeepSeekAssessment,
+  HotItemsPage,
+  HotItemsQuery,
+  HotSortBy,
   MonitorRunRecord,
+  RankMetrics,
+  SignalType,
   SourceItemCandidate,
   StoredAlert,
   StoredHotItem,
@@ -151,10 +156,25 @@ function initializeSchema(db: Database.Database): void {
   ensureColumn(db, "hot_items", "value_score", "REAL NOT NULL DEFAULT 0");
   ensureColumn(db, "hot_items", "title_zh", "TEXT NOT NULL DEFAULT ''");
   ensureColumn(db, "hot_items", "summary_zh", "TEXT NOT NULL DEFAULT ''");
+  ensureColumn(db, "hot_items", "original_text_zh", "TEXT NOT NULL DEFAULT ''");
   ensureColumn(db, "hot_items", "why_important_zh", "TEXT NOT NULL DEFAULT ''");
   ensureColumn(db, "hot_items", "signal_type", "TEXT NOT NULL DEFAULT '观点'");
   ensureColumn(db, "hot_items", "confidence", "REAL NOT NULL DEFAULT 0.5");
   ensureColumn(db, "hot_items", "risk_note_zh", "TEXT NOT NULL DEFAULT ''");
+  ensureColumn(db, "hot_items", "rank_score", "REAL NOT NULL DEFAULT 0");
+  ensureColumn(db, "hot_items", "freshness_score", "REAL NOT NULL DEFAULT 0");
+  ensureColumn(db, "hot_items", "engagement_quality_score", "REAL NOT NULL DEFAULT 0");
+  ensureColumn(db, "hot_items", "is_deduped", "INTEGER NOT NULL DEFAULT 0");
+  ensureColumn(db, "hot_items", "dedup_group_id", "TEXT NOT NULL DEFAULT ''");
+
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_hot_items_rank_score_created_at
+      ON hot_items(rank_score DESC, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_hot_items_query_term_rank_score
+      ON hot_items(query_term, rank_score DESC);
+    CREATE INDEX IF NOT EXISTS idx_source_items_account_tier_like_count
+      ON source_items(account_tier, like_count DESC, published_at DESC);
+  `);
 
   const insertTopic = db.prepare(
     `INSERT INTO watch_keywords (term, type, enabled)
@@ -182,9 +202,9 @@ function getDb(): Database.Database {
   if (!global.__hotMonitorDb) {
     const db = new Database(dbFilePath());
     db.pragma("journal_mode = WAL");
-    initializeSchema(db);
     global.__hotMonitorDb = db;
   }
+  initializeSchema(global.__hotMonitorDb);
   return global.__hotMonitorDb;
 }
 
@@ -469,16 +489,19 @@ export function upsertSourceItem(item: SourceItemCandidate): {
 export function upsertHotItem(
   sourceItemId: number,
   queryTerm: string,
-  assessment: DeepSeekAssessment
+  assessment: DeepSeekAssessment,
+  rankMetrics: RankMetrics
 ): { id: number } {
   const db = getDb();
   db.prepare(
     `INSERT INTO hot_items
       (source_item_id, query_term, relevance_score, authenticity_risk, hot_score, value_score,
-       verdict, reason, title_zh, summary_zh, why_important_zh, signal_type, confidence, risk_note_zh, is_alert)
+       verdict, reason, title_zh, summary_zh, original_text_zh, why_important_zh, signal_type, confidence, risk_note_zh,
+       rank_score, freshness_score, engagement_quality_score, is_deduped, dedup_group_id, is_alert)
      VALUES
       (@sourceItemId, @queryTerm, @relevanceScore, @authenticityRisk, @hotScore, @valueScore,
-       @verdict, @reason, @titleZh, @summaryZh, @whyImportantZh, @signalType, @confidence, @riskNoteZh, @isAlert)
+       @verdict, @reason, @titleZh, @summaryZh, @originalTextZh, @whyImportantZh, @signalType, @confidence, @riskNoteZh,
+       @rankScore, @freshnessScore, @engagementQualityScore, @isDeduped, @dedupGroupId, @isAlert)
      ON CONFLICT(source_item_id) DO UPDATE SET
       relevance_score = excluded.relevance_score,
       authenticity_risk = excluded.authenticity_risk,
@@ -488,10 +511,16 @@ export function upsertHotItem(
       reason = excluded.reason,
       title_zh = excluded.title_zh,
       summary_zh = excluded.summary_zh,
+      original_text_zh = excluded.original_text_zh,
       why_important_zh = excluded.why_important_zh,
       signal_type = excluded.signal_type,
       confidence = excluded.confidence,
       risk_note_zh = excluded.risk_note_zh,
+      rank_score = excluded.rank_score,
+      freshness_score = excluded.freshness_score,
+      engagement_quality_score = excluded.engagement_quality_score,
+      is_deduped = excluded.is_deduped,
+      dedup_group_id = excluded.dedup_group_id,
       is_alert = excluded.is_alert`
   ).run({
     sourceItemId,
@@ -504,10 +533,16 @@ export function upsertHotItem(
     reason: assessment.reason,
     titleZh: assessment.titleZh,
     summaryZh: assessment.summaryZh,
+    originalTextZh: assessment.originalTextZh,
     whyImportantZh: assessment.whyImportantZh,
     signalType: assessment.signalType,
     confidence: assessment.confidence,
     riskNoteZh: assessment.riskNoteZh,
+    rankScore: rankMetrics.rankScore,
+    freshnessScore: rankMetrics.freshnessScore,
+    engagementQualityScore: rankMetrics.engagementQualityScore,
+    isDeduped: rankMetrics.isDeduped ? 1 : 0,
+    dedupGroupId: rankMetrics.dedupGroupId,
     isAlert: assessment.verdict === "hot" ? 1 : 0,
   });
 
@@ -607,9 +642,205 @@ export function getLastMonitorRun(): MonitorRunRecord | null {
   };
 }
 
-export function listHotItems(limit = 60): StoredHotItem[] {
+export function listRecentMonitorRuns(limit = 12): MonitorRunRecord[] {
   const db = getDb();
   const rows = db
+    .prepare(
+      `SELECT id, status, started_at, completed_at, summary_json, error_message
+       FROM monitor_runs
+       ORDER BY id DESC
+       LIMIT ?`
+    )
+    .all(limit) as Array<{
+    id: number;
+    status: string;
+    started_at: string;
+    completed_at: string | null;
+    summary_json: string | null;
+    error_message: string | null;
+  }>;
+
+  return rows.map((row) => ({
+    id: row.id,
+    status: row.status,
+    startedAt: row.started_at,
+    completedAt: row.completed_at,
+    summaryJson: row.summary_json,
+    errorMessage: row.error_message,
+  }));
+}
+
+type HotRow = {
+  id: number;
+  query_term: string;
+  title: string;
+  summary: string;
+  title_zh: string;
+  summary_zh: string;
+  original_text_zh: string;
+  why_important_zh: string;
+  signal_type: SignalType;
+  confidence: number;
+  risk_note_zh: string;
+  rank_score: number;
+  freshness_score: number;
+  engagement_quality_score: number;
+  is_deduped: number;
+  dedup_group_id: string;
+  url: string;
+  source: string;
+  published_at: string;
+  account_tier: AccountTier;
+  account_user_name: string;
+  like_count: number;
+  reply_count: number;
+  retweet_count: number;
+  quote_count: number;
+  relevance_score: number;
+  authenticity_risk: number;
+  hot_score: number;
+  value_score: number;
+  verdict: string;
+  reason: string;
+  is_alert: number;
+  created_at: string;
+};
+
+function mapHotRow(row: HotRow): StoredHotItem {
+  return {
+    id: row.id,
+    queryTerm: row.query_term,
+    title: row.title,
+    summary: row.summary,
+    titleZh: row.title_zh,
+    summaryZh: row.summary_zh,
+    originalTextZh: row.original_text_zh,
+    whyImportantZh: row.why_important_zh,
+    signalType: row.signal_type,
+    confidence: row.confidence,
+    riskNoteZh: row.risk_note_zh,
+    rankScore: row.rank_score,
+    freshnessScore: row.freshness_score,
+    engagementQualityScore: row.engagement_quality_score,
+    dedupGroupId: row.dedup_group_id,
+    isDeduped: row.is_deduped === 1,
+    url: row.url,
+    source: row.source,
+    publishedAt: row.published_at,
+    accountTier: row.account_tier,
+    accountUserName: row.account_user_name,
+    likeCount: row.like_count,
+    replyCount: row.reply_count,
+    retweetCount: row.retweet_count,
+    quoteCount: row.quote_count,
+    relevanceScore: row.relevance_score,
+    authenticityRisk: row.authenticity_risk,
+    hotScore: row.hot_score,
+    valueScore: row.value_score,
+    verdict: row.verdict,
+    reason: row.reason,
+    isAlert: row.is_alert === 1,
+    createdAt: row.created_at,
+  };
+}
+
+function decodeOffsetCursor(cursor: string | undefined): number {
+  if (!cursor) return 0;
+  try {
+    const payload = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")) as {
+      offset?: number;
+    };
+    const offset = Number(payload.offset ?? 0);
+    return Number.isFinite(offset) && offset >= 0 ? offset : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function encodeOffsetCursor(offset: number): string {
+  return Buffer.from(JSON.stringify({ offset }), "utf8").toString("base64url");
+}
+
+function orderByClause(sortBy: HotSortBy): string {
+  if (sortBy === "latest") {
+    return "s.published_at DESC, h.id DESC";
+  }
+  if (sortBy === "official") {
+    return "CASE s.account_tier WHEN 'L1' THEN 3 WHEN 'L2' THEN 2 ELSE 1 END DESC, h.rank_score DESC, h.id DESC";
+  }
+  if (sortBy === "discussion") {
+    return "h.engagement_quality_score DESC, h.rank_score DESC, h.id DESC";
+  }
+  if (sortBy === "confidence") {
+    return "h.confidence DESC, h.rank_score DESC, h.id DESC";
+  }
+  return "h.rank_score DESC, h.created_at DESC, h.id DESC";
+}
+
+function clampLimit(value: number | undefined, min: number, max: number, fallback: number): number {
+  if (!Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, Number(value)));
+}
+
+export function queryHotItems(options: HotItemsQuery = {}): HotItemsPage {
+  const db = getDb();
+  const limit = clampLimit(options.limit, 1, 100, 10);
+  const offset = Number.isFinite(options.offset)
+    ? clampLimit(options.offset, 0, 1_000_000, 0)
+    : decodeOffsetCursor(options.cursor);
+  const tier = options.tier ?? "all";
+  const signalType = options.signalType ?? "all";
+  const minValueScore = Number.isFinite(options.minValueScore) ? Number(options.minValueScore) : 60;
+  const minConfidence =
+    Number.isFinite(options.minConfidence) ? Number(options.minConfidence) : 0.6;
+  const queryTerm = options.queryTerm?.trim() ?? "";
+  const timeWindowHours = clampLimit(options.timeWindowHours, 1, 720, 72);
+  const sortBy: HotSortBy = options.sortBy ?? "rank";
+  const excludeRumor = options.excludeRumor ?? true;
+  const accountCap =
+    Number.isFinite(options.accountCap) && Number(options.accountCap) > 0
+      ? Math.floor(Number(options.accountCap))
+      : Math.max(4, Math.floor(limit * 0.3));
+
+  const whereParts: string[] = [
+    "h.value_score >= @minValueScore",
+    "h.confidence >= @minConfidence",
+    "h.is_deduped = 0",
+    "h.created_at >= datetime('now', @timeWindowExpr)",
+  ];
+  if (tier !== "all") {
+    whereParts.push("s.account_tier = @tier");
+  }
+  if (signalType !== "all") {
+    whereParts.push("h.signal_type = @signalType");
+  }
+  if (excludeRumor) {
+    whereParts.push("h.signal_type != '传闻'");
+  }
+  if (queryTerm) {
+    whereParts.push("h.query_term = @queryTerm");
+  }
+
+  const whereClause = whereParts.join(" AND ");
+  const params = {
+    minValueScore,
+    minConfidence,
+    tier,
+    signalType,
+    queryTerm,
+    timeWindowExpr: `-${timeWindowHours} hours`,
+  };
+
+  const totalRow = db
+    .prepare(
+      `SELECT COUNT(*) AS total
+       FROM hot_items h
+       JOIN source_items s ON s.id = h.source_item_id
+       WHERE ${whereClause}`
+    )
+    .get(params) as { total: number };
+
+  const seedRows = db
     .prepare(
       `SELECT
         h.id,
@@ -618,10 +849,16 @@ export function listHotItems(limit = 60): StoredHotItem[] {
         s.summary,
         h.title_zh,
         h.summary_zh,
+        h.original_text_zh,
         h.why_important_zh,
         h.signal_type,
         h.confidence,
         h.risk_note_zh,
+        h.rank_score,
+        h.freshness_score,
+        h.engagement_quality_score,
+        h.is_deduped,
+        h.dedup_group_id,
         s.url,
         s.source,
         s.published_at,
@@ -641,68 +878,43 @@ export function listHotItems(limit = 60): StoredHotItem[] {
         h.created_at
        FROM hot_items h
        JOIN source_items s ON s.id = h.source_item_id
-       ORDER BY h.value_score DESC, h.created_at DESC
-       LIMIT ?`
+       WHERE ${whereClause}
+       ORDER BY ${orderByClause(sortBy)}
+       LIMIT @seedLimit OFFSET @offset`
     )
-    .all(limit) as Array<{
-    id: number;
-    query_term: string;
-    title: string;
-    summary: string;
-    title_zh: string;
-    summary_zh: string;
-    why_important_zh: string;
-    signal_type: string;
-    confidence: number;
-    risk_note_zh: string;
-    url: string;
-    source: string;
-    published_at: string;
-    account_tier: AccountTier;
-    account_user_name: string;
-    like_count: number;
-    reply_count: number;
-    retweet_count: number;
-    quote_count: number;
-    relevance_score: number;
-    authenticity_risk: number;
-    hot_score: number;
-    value_score: number;
-    verdict: string;
-    reason: string;
-    is_alert: number;
-    created_at: string;
-  }>;
+    .all({
+      ...params,
+      seedLimit: limit * 4 + 20,
+      offset,
+    }) as HotRow[];
 
-  return rows.map((row) => ({
-    id: row.id,
-    queryTerm: row.query_term,
-    title: row.title,
-    summary: row.summary,
-    titleZh: row.title_zh,
-    summaryZh: row.summary_zh,
-    whyImportantZh: row.why_important_zh,
-    signalType: row.signal_type,
-    confidence: row.confidence,
-    riskNoteZh: row.risk_note_zh,
-    url: row.url,
-    source: row.source,
-    publishedAt: row.published_at,
-    accountTier: row.account_tier,
-    accountUserName: row.account_user_name,
-    likeCount: row.like_count,
-    replyCount: row.reply_count,
-    retweetCount: row.retweet_count,
-    quoteCount: row.quote_count,
-    relevanceScore: row.relevance_score,
-    authenticityRisk: row.authenticity_risk,
-    hotScore: row.hot_score,
-    valueScore: row.value_score,
-    verdict: row.verdict,
-    reason: row.reason,
-    isAlert: row.is_alert === 1,
-    createdAt: row.created_at,
-  }));
+  const capped: HotRow[] = [];
+  const accountCounter = new Map<string, number>();
+  for (const row of seedRows) {
+    const current = accountCounter.get(row.account_user_name) ?? 0;
+    if (current >= accountCap) {
+      continue;
+    }
+    accountCounter.set(row.account_user_name, current + 1);
+    capped.push(row);
+    if (capped.length >= limit + 1) {
+      break;
+    }
+  }
+
+  const hasMore = capped.length > limit;
+  const pageRows = hasMore ? capped.slice(0, limit) : capped;
+  return {
+    items: pageRows.map(mapHotRow),
+    hasMore,
+    nextCursor: hasMore ? encodeOffsetCursor(offset + limit) : null,
+    total: totalRow.total,
+  };
+}
+
+export function listHotItems(limit = 60): StoredHotItem[] {
+  return queryHotItems({ limit, sortBy: "rank", excludeRumor: false, minValueScore: 0, minConfidence: 0 })
+    .items;
 }
 
 export function listAlerts(limit = 60): StoredAlert[] {

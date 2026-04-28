@@ -59,6 +59,7 @@ function toAssessment(
     reason: String(payload.reason ?? "模型未提供解释"),
     titleZh: String(payload.titleZh ?? "未生成中文标题"),
     summaryZh: String(payload.summaryZh ?? "未生成中文摘要"),
+    originalTextZh: String(payload.originalTextZh ?? payload.summaryZh ?? "未生成原文中文翻译"),
     whyImportantZh: String(payload.whyImportantZh ?? "未生成价值说明"),
     signalType,
     confidence: clamp(Number.isFinite(confidence) ? confidence : 0.5, 0, 1),
@@ -90,7 +91,7 @@ export async function scoreWithDeepSeek(
         {
           role: "system",
           content:
-            "你是X(Twitter)高价值监控分析器。只返回JSON，不要markdown。字段必须包含：relevanceScore(0-1),authenticityRisk(0-1),hotScore(0-100),valueScore(0-100),verdict(hot|watch|noise),reason,titleZh,summaryZh,whyImportantZh,signalType(发布|更新|观点|传闻),confidence(0-1),riskNoteZh。输出全部中文（除枚举值）。",
+            "你是X(Twitter)高价值监控分析器。只返回JSON，不要markdown。字段必须包含：relevanceScore(0-1),authenticityRisk(0-1),hotScore(0-100),valueScore(0-100),verdict(hot|watch|noise),reason,titleZh,summaryZh,originalTextZh,whyImportantZh,signalType(发布|更新|观点|传闻),confidence(0-1),riskNoteZh。其中originalTextZh是对原文内容的完整中文翻译。输出全部中文（除枚举值）。",
         },
         {
           role: "user",
