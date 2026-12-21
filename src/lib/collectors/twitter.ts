@@ -1,4 +1,4 @@
-import { appConfig } from "@/lib/config";
+import { getTwitterConfig } from "@/lib/config";
 import type { AccountTier, SourceItemCandidate, WatchAccount } from "@/lib/types";
 
 type TwitterTweet = {
@@ -22,6 +22,7 @@ type TwitterTweet = {
 };
 
 type TwitterTimelineResponse = {
+  status?: string;
   tweets?: TwitterTweet[];
   data?: {
     tweets?: TwitterTweet[];
@@ -122,9 +123,16 @@ function extractTweets(payload: TwitterTimelineResponse): TwitterTweet[] {
 }
 
 async function fetchAccountTweets(userName: string): Promise<TwitterTweet[]> {
-  const apiKey = process.env.TWITTERAPI_IO_KEY;
+  const { provider, baseUrl, keyName, apiKey } = getTwitterConfig();
+  if (provider !== "twitterapi" && provider !== "blipbird") {
+    throw new Error("X_DATA_PROVIDER 仅支持 twitterapi 或 blipbird");
+  }
   if (!apiKey) {
-    throw new Error("TWITTERAPI_IO_KEY 未配置，无法抓取 X 信息");
+    throw new Error(`${keyName} 未配置，无法抓取 X 信息`);
+  }
+
+  if (provider === "twitterapi" && new URL(baseUrl).hostname.replace(/\.$/, "") === "api.blipbird.com") {
+    throw new Error("请设置 X_DATA_PROVIDER=blipbird 和 BLIPBIRD_API_KEY");
   }
 
   const query = new URLSearchParams({
@@ -135,15 +143,21 @@ async function fetchAccountTweets(userName: string): Promise<TwitterTweet[]> {
   let lastError = "";
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const response = await fetch(
-      `${appConfig.twitterBaseUrl}/twitter/user/last_tweets?${query.toString()}`,
+      `${baseUrl}/twitter/user/last_tweets?${query.toString()}`,
       {
         headers: { "x-api-key": apiKey },
         cache: "no-store",
+        redirect: "error",
       }
     );
 
     if (response.ok) {
-      return extractTweets((await response.json()) as TwitterTimelineResponse);
+      const payload = (await response.json()) as TwitterTimelineResponse;
+      if (payload.status === "error" ||
+          (provider === "blipbird" && !Array.isArray(payload.data?.tweets))) {
+        throw new Error(`X 账号查询失败 @${userName}`);
+      }
+      return extractTweets(payload);
     }
 
     const text = await response.text();
@@ -165,7 +179,7 @@ export async function collectFromTieredAccounts(
   const output: SourceItemCandidate[] = [];
 
   for (const account of accounts) {
-    // Free tier commonly has ~1 request / 5s QPS limits, stagger account requests.
+    // Stagger account requests and keep the existing single-page limit.
     await sleep(1200);
     const tweets = await fetchAccountTweets(account.userName);
     for (const tweet of tweets.slice(0, 20)) {

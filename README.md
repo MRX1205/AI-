@@ -6,7 +6,7 @@
 
 1. 响应式 Web 页面（浅蓝-白渐变独特风格）
 2. 监控规则管理（主题 + 账号分层）
-3. X-only 采集（TwitterAPI.io）：
+3. X-only 采集（按配置选择数据源）：
    - `GET /twitter/user/last_tweets?userName=...`
 4. 价值过滤：按层级点赞阈值与噪声规则过滤
 5. DeepSeek 中文分析（标题/摘要/价值说明/风险提示）
@@ -27,7 +27,11 @@ cp .env.example .env.local
 必须配置：
 
 1. `DEEPSEEK_API_KEY`
-2. `TWITTERAPI_IO_KEY`
+2. 选择一种 X 数据源，服务端配置密钥。
+   - 默认沿用 `TWITTERAPI_IO_KEY` 和可选的 `TWITTERAPI_BASE_URL`。TwitterAPI.io 的公共端点已停服，已有兼容服务可继续使用直连地址。
+   - 如需使用 Blipbird，设置 `X_DATA_PROVIDER=blipbird` 和 `BLIPBIRD_API_KEY`，旧地址和旧密钥不参与请求。每次按主题为每个账号读取一页，可能产生费用。仅保留前 20 条参与过滤不会降低已请求页面的费用。
+
+Web 与独立 Worker 进程都需要这些变量。Worker 直接从进程环境读取，启动后会立即采集。切回原配置时移除两个新增变量并重启进程。
 
 通知配置：
 

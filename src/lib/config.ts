@@ -18,11 +18,28 @@ function parsePort(value: string | undefined, fallback: number): number {
   return parsed;
 }
 
+export function getTwitterConfig() {
+  const provider = process.env.X_DATA_PROVIDER ?? "twitterapi";
+  if (provider === "blipbird") {
+    return {
+      provider,
+      baseUrl: "https://api.blipbird.com",
+      keyName: "BLIPBIRD_API_KEY",
+      apiKey: process.env.BLIPBIRD_API_KEY?.trim(),
+    };
+  }
+  return {
+    provider,
+    baseUrl: process.env.TWITTERAPI_BASE_URL ?? "https://api.twitterapi.io",
+    keyName: "TWITTERAPI_IO_KEY",
+    apiKey: provider === "twitterapi" ? process.env.TWITTERAPI_IO_KEY : undefined,
+  };
+}
+
 export const appConfig = {
   deepseekBaseUrl: process.env.DEEPSEEK_BASE_URL ?? "https://api.deepseek.com",
   deepseekModel: process.env.DEEPSEEK_MODEL ?? "deepseek-v4-flash",
   monitorIntervalMinutes: parseIntervalMinutes(process.env.MONITOR_INTERVAL_MINUTES),
-  twitterBaseUrl: process.env.TWITTERAPI_BASE_URL ?? "https://api.twitterapi.io",
   webhookUrl: process.env.ALERT_WEBHOOK_URL,
   smtp: {
     host: process.env.SMTP_HOST,
