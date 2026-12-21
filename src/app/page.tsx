@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import { runMonitorNowAction } from "@/app/actions";
-import { appConfig } from "@/lib/config";
+import { appConfig, getTwitterConfig } from "@/lib/config";
 import {
   getDashboardStats,
   getLastMonitorRun,
@@ -95,7 +95,8 @@ export default function DashboardPage() {
   const maxAlerts = Math.max(1, ...runTrend.map((item) => item.newAlerts));
 
   const deepseekStatus = envStatus(process.env.DEEPSEEK_API_KEY);
-  const twitterStatus = envStatus(process.env.TWITTERAPI_IO_KEY);
+  const twitter = getTwitterConfig();
+  const twitterStatus = envStatus(twitter.apiKey);
   const webhookStatus = envStatus(process.env.ALERT_WEBHOOK_URL);
   const smtpStatus =
     envStatus(process.env.SMTP_HOST) === "ok" &&
@@ -187,7 +188,7 @@ export default function DashboardPage() {
               </span>
             </div>
             <div className="flex items-center justify-between rounded-xl bg-white/80 px-3 py-2">
-              <span>TwitterAPI Key</span>
+              <span>{twitter.provider === "blipbird" ? "Blipbird" : "TwitterAPI"} Key</span>
               <span className={`rounded-full px-2 py-1 text-xs font-semibold ${envBadge(twitterStatus)}`}>
                 {twitterStatus === "ok" ? "已配置" : "未配置"}
               </span>
